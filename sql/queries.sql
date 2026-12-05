@@ -1,0 +1,58 @@
+-- ============ 基础查询 ============
+
+-- Q1 查询所有在职用户（STATUS = 1）
+SELECT USER_ID, USER_NAME, DEPT FROM T_USER WHERE STATUS = 1;
+
+-- Q2 按部门统计人数，只显示人数大于 1 的部门
+SELECT DEPT, COUNT(*) AS CNT FROM T_USER GROUP BY DEPT HAVING COUNT(*) > 1;
+
+-- Q3 查询金额最高的前 3 笔订单
+-- 达梦：支持 LIMIT，也可用 ROWNUM；MySQL 用 LIMIT
+SELECT ORDER_ID, USER_ID, AMOUNT FROM T_ORDER ORDER BY AMOUNT DESC LIMIT 3;
+
+-- ============ 关联查询 ============
+
+-- Q4 查询每笔订单对应的用户名
+SELECT o.ORDER_ID, u.USER_NAME, o.AMOUNT, o.STATUS
+FROM T_ORDER o
+JOIN T_USER u ON o.USER_ID = u.USER_ID;
+
+-- Q5 查询没有任何订单的用户（左连接 + 空值判断）
+SELECT u.USER_ID, u.USER_NAME
+FROM T_USER u
+LEFT JOIN T_ORDER o ON u.USER_ID = o.USER_ID
+WHERE o.ORDER_ID IS NULL;
+
+-- Q6 统计每个用户的订单总额，没有订单的显示 0
+SELECT u.USER_NAME, COALESCE(SUM(o.AMOUNT), 0) AS TOTAL
+FROM T_USER u
+LEFT JOIN T_ORDER o ON u.USER_ID = o.USER_ID
+GROUP BY u.USER_NAME;
+
+-- ============ 数据校验（测试最常用） ============
+
+-- Q7 校验：订单总额是否等于明细金额之和（对不上就是脏数据）
+SELECT o.ORDER_ID, o.AMOUNT,
+       (SELECT SUM(i.QTY * i.PRICE) FROM T_ORDER_ITEM i WHERE i.ORDER_ID = o.ORDER_ID) AS ITEM_SUM
+FROM T_ORDER o
+WHERE o.AMOUNT <> (SELECT SUM(i.QTY * i.PRICE) FROM T_ORDER_ITEM i WHERE i.ORDER_ID = o.ORDER_ID);
+
+-- Q8 校验：是否存在孤儿明细（明细指向不存在的订单）
+SELECT i.ITEM_ID, i.ORDER_ID
+FROM T_ORDER_ITEM i
+LEFT JOIN T_ORDER o ON i.ORDER_ID = o.ORDER_ID
+WHERE o.ORDER_ID IS NULL;
+
+-- Q9 校验：已取消订单是否还占用了库存/金额
+SELECT ORDER_ID, STATUS, AMOUNT FROM T_ORDER WHERE STATUS = 'CANCEL' AND AMOUNT > 0;
+
+-- ============ 进阶 ============
+
+-- Q10 查询每个部门金额最高的那笔订单（窗口函数）
+SELECT * FROM (
+    SELECT u.DEPT, o.ORDER_ID, o.AMOUNT,
+           ROW_NUMBER() OVER (PARTITION BY u.DEPT ORDER BY o.AMOUNT DESC) AS RN
+    FROM T_ORDER o JOIN T_USER u ON o.USER_ID = u.USER_ID
+) t WHERE t.RN = 1;
+
+-- TODO: 继续补充 Q11-Q20
